@@ -4,6 +4,22 @@ Notable changes per release. Releases before 2.0.0 are in the [git history](http
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-11-30
+
+### Changed
+
+- A refreshed web UI. Tighter spacing and type across the dashboard, Settings and the sign-in page, with the same
+  colors, header, stat cards and logo.
+- Torrent rows show a clean title (with the season and episode or the year) and the release name underneath, and the
+  Status column says what happens next and when.
+- The default seeding rule reads as a sentence above the torrent list, with an *Edit default rule* button.
+- The delete preview, Activity and Settings use a color per app, so each one is quicker to spot.
+- The UI uses your system's fonts and no longer loads Google Fonts.
+
+### Added
+
+- Click *Waiting to be deleted* at the top to see those torrents in the list.
+
 ## [2.4.0] - 2026-11-16
 
 ### Added
