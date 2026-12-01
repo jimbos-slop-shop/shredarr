@@ -4,6 +4,14 @@ Notable changes per release. Releases before 2.0.0 are in the [git history](http
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-11-30
+
+### Changed
+
+- The Shredarr logo and name at the top are no longer a link. The logo still tilts and glows when you point at it.
+- Updated dependencies: FastAPI 0.165.0 and python-multipart 0.0.34.
+- New screenshots in the README.
+
 ## [2.5.0] - 2026-11-30
 
 ### Changed
