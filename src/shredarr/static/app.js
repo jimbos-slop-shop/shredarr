@@ -121,26 +121,42 @@ function state(t) {
   if (/error|missing/i.test(t.state)) return ["err", "Error"];
   return t.upspeed > 0 ? ["up", `Seeding · ↑ ${size(t.upspeed)}/s`] : ["idle", "Seeding, idle"];
 }
+// What's happening to a torrent, as [label, detail, class]. Class: q = waiting to be deleted, now = deletes at the next
+// check, warn = needs a look, mut = nothing to do.
 function status(t) {
+  const files = (n) => `${n} file${n > 1 ? "s" : ""}`;
   if (t.queued) {
-    if (t.progress < 1) return ["Deleted · still downloading", "warn"];
-    if (t.in_library) return [`Deleted · ${t.in_library} file${t.in_library > 1 ? "s" : ""} still in library`, "warn"];
-    if (t.rule.mode === "never") return ["Deleted · protected, kept", "warn"];
-    if (t.with_original) return ["Deleted · goes with the original", "warn"];
+    if (t.progress < 1) return ["Waiting", "still downloading", "q"];
+    if (t.in_library) return ["Waiting", files(t.in_library) + " still in library", "q"];
+    if (t.rule.mode === "never") return ["Kept", "protected by its rule", "q"];
+    if (t.with_original) return ["Waiting", "goes with the original", "q"];
     if (t.rule_met && t.delete_after && t.delete_after * 1000 > Date.now())
-      return ["Deleted · deletion delay, removed in " + dur(t.delete_after - Date.now() / 1000), "warn"];
-    if (t.rule_met) return [data.dry_run ? "Dry run: would delete next check" : "Deletes at next check", "ok"];
-    return ["Deleted · seeding until rule is met", "warn"];
+      return ["Deleting", "in " + dur(t.delete_after - Date.now() / 1000) + ", deletion delay", "q"];
+    if (t.rule_met)
+      return data.dry_run ? ["Would delete", "at the next check (dry run)", "q"] : ["Deleting", "at the next check", "now"];
+    return ["Waiting", "seeding until the rule is met", "q"];
   }
-  if (t.leftover) return ["Leftover · not in library", "warn"];
-  return t.in_library
-    ? [`In library · ${t.in_library} file${t.in_library > 1 ? "s" : ""}`, ""]
-    : [t.tracked || t.cross_seed_of ? "Not in library" : "Not managed by Sonarr/Radarr", "mut"];
+  if (t.leftover) return ["Leftover", "not in your library", "warn"];
+  if (t.in_library) return ["In library", files(t.in_library), ""];
+  return t.tracked || t.cross_seed_of ? ["Not in library", "", "mut"] : ["Unmanaged", "not in Sonarr/Radarr", "mut"];
 }
 function setMeter(el, p, met) {
   if (p === null) return (el.className = "meter off");
   el.className = "meter" + (met ? " ok" : "");
   el.firstChild.style.width = Math.max(4, Math.min(1, p) * 100) + "%";
+}
+// A readable name from the library title (or the release name): ["The Lighthouse Keepers", "S02E05"], or null.
+function niceTitle(t) {
+  const n = t.name,
+    ep = n.match(/(?:^|[ ._-])S(\d{1,2})(?:E(\d{1,3}))?(?=[ ._-]|$)/i),
+    yr = n.match(/(?:^|[ ._(\[-])((?:19|20)\d\d)(?=[ ._)\]-]|$)/);
+  let base = t.title;
+  if (!base) {
+    const at = ep ? ep.index : yr ? yr.index : -1;
+    if (at <= 0) return null;
+    base = n.slice(0, at).replace(/[._]+/g, " ").trim();
+  }
+  return [base, ep ? "S" + ep[1].padStart(2, "0") + (ep[2] ? "E" + ep[2].padStart(2, "0") : "") : yr ? yr[1] : ""];
 }
 // How close a torrent is to its seeding rule: met = 2, otherwise 0..1 (the closer condition for OR rules, the further for AND)
 function ruleProgress(t) {
@@ -156,12 +172,12 @@ function ruleProgress(t) {
 function newRow(t) {
   const tr = document.createElement("tr");
   tr.innerHTML =
-    '<td class="n"><input type="checkbox" class="selbox" aria-label="Select"><div class="t"></div><div class="meta"><span class="cat"></span><span class="sz"></span><span class="del-tag"></span><span class="mo"></span></div></td>' +
+    '<td class="n"><input type="checkbox" class="selbox" aria-label="Select"><div class="t"><span></span><small></small></div><div class="rel"></div><div class="meta"><span class="cat"></span><span class="sz"></span><span class="del-tag"></span><span class="mo"></span></div></td>' +
     '<td class="num" data-l="Added"></td><td data-l="State"><span class="st"><span class="sd"></span><span></span></span></td>' +
     '<td class="num metric" data-l="Ratio"><div class="v"></div><div class="meter"><i></i></div></td>' +
     '<td class="num metric" data-l="Seeded"><div class="v"></div><div class="meter"><i></i></div></td>' +
-    `<td class="rule" data-l="Rule"><span class="chip"></span><button class="icon" title="Edit rule" aria-label="Edit rule">${icon("edit")}</button></td>` +
-    '<td data-l="Status"><span class="badge"></span></td>' +
+    `<td class="rule" data-l="Seeding rule"><div class="rl"><span class="chip"></span><button class="icon" title="Edit rule" aria-label="Edit rule">${icon("edit")}</button></div></td>` +
+    '<td data-l="Status"><span class="status"><b></b><small></small></span></td>' +
     `<td class="act"><button class="undo" hidden title="Put it back: restore the file to your library and cancel the cleanup">${icon("undo")}<span>Undo</span></button>` +
     `<button class="icon del" title="Delete now" aria-label="Delete now">${icon("trash")}</button></td>`;
   const box = tr.querySelector(".selbox");
@@ -225,8 +241,13 @@ function render() {
     const box = td[0].firstChild;
     if (box.checked !== selected.has(t.hash)) box.checked = selected.has(t.hash);
     tr.classList.toggle("picked", selected.has(t.hash));
-    setText(td[0].children[1], t.name);
-    const meta = td[0].children[2].children,
+    const nice = niceTitle(t),
+      tl = td[0].children[1];
+    setText(tl.firstChild, nice ? nice[0] : t.name);
+    setText(tl.lastChild, nice ? nice[1] : "");
+    setText(td[0].children[2], nice ? t.name : "");
+    td[0].children[2].title = t.name;
+    const meta = td[0].children[3].children,
       [cc, ci, cl] = catOf(t.category);
     if (lastCat[t.hash] !== t.category) {
       meta[0].className = "cat " + cc;
@@ -234,7 +255,7 @@ function render() {
       meta[0].lastChild.textContent = cl;
       lastCat[t.hash] = t.category;
     }
-    setText(meta[1], size(t.size) + (t.tracker_name ? " · " + t.tracker_name : ""));
+    setText(meta[1], size(t.size) + (t.tracker_name ? ", " + t.tracker_name : ""));
     setText(
       meta[2],
       t.queued_as
@@ -251,26 +272,20 @@ function render() {
       st = td[2].firstChild;
     setText(st.firstChild, "", "sd " + sc);
     setText(st.lastChild, stx);
-    const rp =
-      r.mode !== "days" && r.mode !== "never" && r.min_ratio != null ? (r.min_ratio > 0 ? t.ratio / r.min_ratio : 1) : null;
-    const dp =
-      r.mode !== "ratio" && r.mode !== "never" && r.min_seed_days != null
-        ? r.min_seed_days > 0
-          ? t.seeding_days / r.min_seed_days
-          : 1
-        : null;
-    const mc = (m) => (m === null ? "v" : "v " + (m ? "okc" : "badc"));
-    setText(td[3].firstChild, t.ratio.toFixed(2), mc(t.ratio_met));
+    const counts = (k) => r.mode !== "never" && r.mode !== k && (k === "days" ? r.min_ratio : r.min_seed_days) != null;
+    const rp = counts("days") ? (r.min_ratio > 0 ? t.ratio / r.min_ratio : 1) : null,
+      dp = counts("ratio") ? (r.min_seed_days > 0 ? t.seeding_days / r.min_seed_days : 1) : null;
+    setText(td[3].firstChild, t.ratio.toFixed(2), rp === null ? "v mut" : "v");
     setMeter(td[3].lastChild, rp, t.ratio_met);
-    setText(td[4].firstChild, t.seeding_days.toFixed(1) + " d", mc(t.days_met));
+    setText(td[4].firstChild, t.seeding_days.toFixed(1) + " d", dp === null ? "v mut" : "v");
     setMeter(td[4].lastChild, dp, t.days_met);
-    const chip = td[5].firstChild;
+    const chip = td[5].firstChild.firstChild;
     const src =
       t.rule_source && !["default", "this torrent"].includes(t.rule_source) ? t.rule_source + " · " : t.custom ? "Custom · " : "";
     const key = src + ruleText(r) + t.rule_met;
     if (chip.dataset.k !== key) {
       chip.dataset.k = key;
-      chip.className = "chip" + (src ? " custom" : "") + (r.mode === "never" ? " prot" : "") + (t.rule_met ? " met" : "");
+      chip.className = "chip" + (r.mode === "never" ? " prot" : src ? " custom" : "");
       chip.innerHTML = r.mode === "never" ? icon("shield") : "";
       chip.append(src + ruleText(r));
       if (t.rule_met) chip.insertAdjacentHTML("beforeend", icon("check", "ok"));
@@ -284,8 +299,11 @@ function render() {
             ? "this torrent's own rule"
             : "from the seeding rule for " + t.rule_source);
     }
-    const [s, c] = status(t);
-    setText(td[6].firstChild, s, "badge " + c);
+    const [s, sd, c] = status(t),
+      sb = td[6].firstChild;
+    sb.className = "status " + c;
+    setText(sb.firstChild, s);
+    setText(sb.lastChild, sd);
     const ub = td[7].firstChild;
     if (ub.hidden !== (t.undo !== "ok")) ub.hidden = t.undo !== "ok";
     if (tb.children[i] !== tr) tb.insertBefore(tr, tb.children[i] || null);
@@ -309,12 +327,15 @@ function renderStats() {
   const up = data.torrents.filter((t) => t.upspeed > 0),
     tot = up.reduce((a, t) => a + t.upspeed, 0);
   setText($("st-total"), String(data.torrents.length));
-  setText($("st-wait"), String(data.torrents.filter((t) => t.queued).length));
+  const waiting = data.torrents.filter((t) => t.queued).length;
+  setText($("st-wait"), String(waiting));
+  $("st-wait-card").classList.toggle("go", waiting > 0);
+  $("st-wait-card").title = waiting ? "Show them in the torrent list" : "";
   setText($("st-up"), tot ? size(tot) + "/s" : "0 B/s");
-  setText($("st-up-l"), `Uploading · ${up.length} torrent${up.length === 1 ? "" : "s"}`);
+  setText($("st-up-l"), `Uploading from ${up.length} torrent${up.length === 1 ? "" : "s"}`);
   if (data.freed) {
     setText($("st-freed"), size(data.freed.total));
-    setText($("st-freed-l"), `Space freed · ${size(data.freed.last30)} this month`);
+    setText($("st-freed-l"), `Space freed, ${size(data.freed.last30)} in 30 days`);
   }
   setText($("modet"), data.dry_run ? "Dry run" : "Live");
   $("mode").className = "pill " + (data.dry_run ? "dry" : "live");
@@ -332,6 +353,7 @@ function renderStats() {
       `${left.length} leftover torrent${left.length === 1 ? " is" : "s are"} still seeding, but ${left.length === 1 ? "its" : "their"} media isn't in your library anymore (${size(left.reduce((a, t) => a + t.size, 0))}).`,
     );
   if (data.version) setText($("ver"), "Shredarr v" + data.version);
+  $("how").hidden = !data.setup;
   const u = data.update || {};
   $("upd-link").hidden = !u.newer;
   if (u.newer) {
@@ -356,7 +378,7 @@ function renderSetup() {
   $("rows").innerHTML = "";
   $("empty").hidden = false;
   $("empty").innerHTML =
-    `<img src="/logo.svg?v=4" alt=""><b>Almost there</b>Connect ${data.setup.map((k) => NAMES[k]).join(", ")} in <a href="/settings">Settings</a> to see your torrents.`;
+    `<b>Almost there</b>Connect ${data.setup.map((k) => NAMES[k]).join(", ")} in <a href="/settings">Settings</a> to see your torrents.`;
   renderStats();
 }
 
@@ -422,6 +444,13 @@ $("msort").onchange = () => {
 };
 arrows();
 for (const id of ["q", "cat", "show"]) $(id).addEventListener("input", () => data && render());
+$("st-wait-card").onclick = () => {
+  if (!data || !data.torrents.some((t) => t.queued)) return;
+  $("show").value = "queued";
+  setTab("t");
+  render();
+  $("tablepanel").scrollIntoView({ behavior: "smooth", block: "start" });
+};
 $("leftshow").onclick = () => {
   $("show").value = "leftover";
   render();
@@ -490,17 +519,34 @@ function sentence() {
         : `${ds} <b>or</b> ${rs}, whichever comes first`
       : ds || rs || "<b>straight away</b> (no seeding rule)";
   $("sentence").innerHTML =
-    `After you delete something in your media server, its torrent is removed once it ${ds || rs ? "" : "is deleted "}${cond}.` +
+    `After you delete something in ${MEDIA}, its torrent is removed once it ${ds || rs ? "" : "is deleted "}${cond}.` +
     (f.get("dry_run") ? " <b>Dry run:</b> only logged for now." : "");
 }
 $("rules").addEventListener("input", sentence);
 sentence();
+let ruleSnap = null;
+function ruleOpen(open) {
+  $("rules").hidden = !open;
+  $("redit").hidden = open;
+  if (open) {
+    ruleSnap = new FormData($("rules"));
+    $("rules").elements.min_seed_days.focus();
+  }
+}
+$("redit").onclick = () => ruleOpen(true);
+$("rcancel").onclick = () => {
+  for (const el of $("rules").elements)
+    if (el.name && ruleSnap) el.type === "checkbox" ? (el.checked = ruleSnap.has(el.name)) : (el.value = ruleSnap.get(el.name));
+  sentence();
+  ruleOpen(false);
+};
 $("rules").onsubmit = async (e) => {
   e.preventDefault();
   $("rsave").disabled = true;
   try {
     await post("/rules", new URLSearchParams(new FormData($("rules"))), "application/x-www-form-urlencoded");
     await load();
+    ruleOpen(false);
     toast("Default rule saved");
   } catch (err) {
     toast("Save failed: " + err.message, true);
@@ -966,7 +1012,7 @@ async function loadHistory() {
         tr.children[2].textContent = size(x.size || 0);
         tr.children[3].firstChild.textContent = x.reason || "cleaned up";
         tr.children[3].firstChild.className =
-          "badge " + (x.reason === "low disk space" ? "warn" : x.reason === "Delete now" ? "" : "ok");
+          "badge " + (x.reason === "low disk space" ? "warn" : x.reason === "Delete now" ? "info" : "ok");
         tr.children[3].lastChild.textContent = x.redownloaded
           ? `Redownload ${x.redownload_how === "same" ? "(same release)" : "(search)"} ${ago(x.redownloaded)}`
           : "";

@@ -7,10 +7,8 @@
 <script>try{const t=localStorage.getItem('shredarr-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="icon" href="/logo.svg?v=4" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/logo.png?v=4">
-<meta name="theme-color" content="#f3f5f9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0a0c11" media="(prefers-color-scheme: dark)">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11141b" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="/static/app.css?v=%ASSETV%">
 </head>
 <body>
@@ -53,28 +51,28 @@
 <symbol id="i-link" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
 </defs></svg>
 
-<div class="hero"><div class="wrapw">
-<header class="top">
-  <div class="brand"><img class="logo" src="/logo.svg?v=4" alt=""><div><h1>Shred<span>arr</span></h1><p>Delete it in Jellyfin or Plex, and it's gone everywhere.</p></div></div>
+<header class="top"><div class="wrapw"><div class="top-in">
+  <a class="brand" href="/"><img class="logo" src="/logo.svg?v=4" alt=""><span><span class="name">Shred<span>arr</span></span><span class="tag">Delete it in %MEDIA%, and it's gone everywhere.</span></span></a>
   <div class="hact">
-    <span id="mode" class="pill %MODECLS%"><i></i><span id="modet">%MODETXT%</span></span>
+    <span id="mode" class="pill %MODECLS%" title="Live: deletes really happen. Dry run: they're only logged."><i></i><span id="modet">%MODETXT%</span></span>
     <button class="hbtn" id="htheme" title="Theme: System (follows your device). Click to change."><svg class="i"><use href="#i-auto"/></svg><span>System</span></button>
     <a class="hbtn" id="hset" href="/settings" title="Settings"><svg class="i"><use href="#i-gear"/></svg><span>Settings</span></a>
     <a class="hbtn" id="hback" href="/" title="Back to dashboard" hidden><svg class="i"><use href="#i-back"/></svg><span>Dashboard</span></a>
     <button class="hbtn" id="hlogout" title="Sign out"><svg class="i"><use href="#i-logout"/></svg><span>Sign out</span></button>
   </div>
-</header>
-<section class="stats dash">
+</div>
+<section class="stats dash" aria-label="Summary">
   <div class="stat"><div class="ic blue"><svg class="i"><use href="#i-layers"/></svg></div><div class="tx"><b id="st-total">–</b><span>Torrents</span></div></div>
-  <div class="stat"><div class="ic amber"><svg class="i"><use href="#i-hourglass"/></svg></div><div class="tx"><b id="st-wait">–</b><span>Waiting for cleanup</span></div></div>
+  <button type="button" class="stat" id="st-wait-card" aria-controls="tablepanel"><span class="ic amber"><svg class="i"><use href="#i-hourglass"/></svg></span><span class="tx"><b id="st-wait">–</b><span>Waiting to be deleted</span></span></button>
   <div class="stat"><div class="ic green"><svg class="i"><use href="#i-up"/></svg></div><div class="tx"><b id="st-up">–</b><span id="st-up-l">Uploading</span></div></div>
   <div class="stat"><div class="ic violet"><svg class="i"><use href="#i-broom"/></svg></div><div class="tx"><b id="st-freed">–</b><span id="st-freed-l">Space freed</span></div></div>
 </section>
-</div></div>
+</div></header>
+
 
 <main class="wrapw">
-<div class="banner" id="setupbanner" hidden><svg class="i"><use href="#i-plug"/></svg><span>Shredarr isn't connected to your apps yet.</span><a href="/settings">Finish setup →</a></div>
-<div class="banner bad" id="healthbanner" hidden><svg class="i"><use href="#i-alert"/></svg><span id="healthtext"></span><a href="/settings">Connections →</a></div>
+<div class="banner" id="setupbanner" hidden><svg class="i"><use href="#i-plug"/></svg><span>Shredarr isn't connected to your apps yet.</span><a href="/settings">Finish setup</a></div>
+<div class="banner bad" id="healthbanner" hidden><svg class="i"><use href="#i-alert"/></svg><span id="healthtext"></span><a href="/settings">Check connections</a></div>
 <div class="banner info" id="robanner" %ROHIDDEN%><svg class="i"><use href="#i-shield"/></svg><span><b>Test copy, read-only.</b> Shredarr won't change anything in your apps or send notifications here, whatever the settings say.</span></div>
 <div class="banner" id="banner" %BANNERHIDDEN%><svg class="i"><use href="#i-alert"/></svg><span>Dry run is on. Nothing is deleted; every action is only written to the activity log.</span></div>
 <div class="banner info dash" id="leftbanner" hidden><svg class="i"><use href="#i-broom"/></svg><span id="lefttext"></span><button type="button" id="leftshow">Review</button></div>
@@ -235,16 +233,17 @@
 </section>
 
 <!-- ============================================================ dashboard -->
-<section class="panel dash" style="margin-top:18px"><div class="panel-h"><h2><span class="ic blue"><svg class="i"><use href="#i-sliders"/></svg></span>Default seeding rule</h2></div>
-<form class="rules" id="rules">
+<section class="panel rulebar dash">
+<div class="rule-line"><span class="ic blue"><svg class="i"><use href="#i-sliders"/></svg></span><p id="sentence"></p><button type="button" id="redit"><svg class="i"><use href="#i-edit"/></svg>Edit default rule</button></div>
+<form class="rules" id="rules" hidden>
 <label>Min seed time (days)<input type="number" name="min_seed_days" step="any" min="0" value="%DAYS%" placeholder="off"></label>
 <label>Min ratio<input type="number" name="min_ratio" step="any" min="0" value="%RATIO%" placeholder="off"></label>
 <label>Delete when<select name="mode">%MODEOPTS%</select></label>
 <div class="switch"><input type="checkbox" name="dry_run" aria-label="Dry run" %DRYCHK%><span>Dry run</span></div><span></span>
-<button class="p" id="rsave"><svg class="i"><use href="#i-check"/></svg>Save</button>
-<div class="sentence"><svg class="i"><use href="#i-info"/></svg><span id="sentence"></span></div></form></section>
+<button type="button" id="rcancel">Cancel</button>
+<button class="p" id="rsave"><svg class="i"><use href="#i-check"/></svg>Save rule</button></form></section>
 
-<section class="panel tablepanel dash">
+<section class="panel tablepanel dash" id="tablepanel">
 <nav class="tabs"><button id="tab-t">Torrents <span class="n" id="count">–</span></button><button id="tab-a">Activity</button><button id="tab-h">History</button><button id="tab-n" title="Library media whose torrent is gone">No torrent <span class="n" id="ncount" hidden></span></button></nav>
 <div id="pane-t"><div class="bar"><div class="search"><svg class="i"><use href="#i-search"/></svg><input type="search" id="q" placeholder="Search torrents"></div>
 <select id="cat"><option value="">All categories</option></select>
@@ -253,7 +252,7 @@
 <option value="seeded:-1">Longest seeded</option><option value="seeded:1">Shortest seeded</option><option value="rule:-1">Seeding rule met first</option><option value="status:1">Status</option></select>
 <select id="show"><option value="">All torrents</option><option value="queued">Deleted in media server</option><option value="met">Seeding rule met</option><option value="leftover">Leftovers</option><option value="crossseed">Cross-seeds</option><option value="protected">Protected</option><option value="custom">Custom rule</option><option value="active">Transferring</option></select>
 <button id="checknow"><svg class="i"><use href="#i-refresh"/></svg><span>Check now</span></button><span class="upd" id="upd">Loading…</span></div>
-<div class="wrap"><table><thead><tr><th data-k="name"><input type="checkbox" id="selall" class="selbox" aria-label="Select all shown">Torrent</th><th data-k="added">Added</th><th data-k="state">State</th><th data-k="ratio">Ratio</th><th data-k="seeded">Seeded</th><th data-k="rule" title="Sort by seeding progress: rule met first, then closest to meeting it">Rule</th><th data-k="status">Status</th><th></th></tr></thead>
+<div class="wrap"><table><thead><tr><th data-k="name"><input type="checkbox" id="selall" class="selbox" aria-label="Select all shown">Torrent</th><th data-k="added">Added</th><th data-k="state">State</th><th data-k="ratio">Ratio</th><th data-k="seeded">Seeded</th><th data-k="rule" title="Sort by seeding progress: rule met first, then closest to meeting it">Seeding rule</th><th data-k="status">Status</th><th></th></tr></thead>
 <tbody id="rows"><tr class="sk"><td colspan="8"><div style="width:60%"></div></td></tr><tr class="sk"><td colspan="8"><div style="width:45%"></div></td></tr><tr class="sk"><td colspan="8"><div style="width:70%"></div></td></tr><tr class="sk"><td colspan="8"><div style="width:52%"></div></td></tr></tbody></table>
 <div class="empty" id="empty" hidden><img src="/logo.svg?v=4" alt=""><b>Nothing here</b>No torrents match these filters.</div></div></div>
 <div id="pane-a" hidden><div class="bar"><div class="search"><svg class="i"><use href="#i-search"/></svg><input type="search" id="lq" placeholder="Search activity"></div><span class="upd" id="lupd">Loading…</span></div><ol class="feed" id="logrows"></ol>
@@ -267,12 +266,12 @@
 <div class="empty" id="nempty" hidden><img src="/logo.svg?v=4" alt=""><b>Everything has a torrent</b>Every movie and episode in your library still comes from a torrent in qBittorrent.</div>
 <div class="empty" id="nnone" hidden><img src="/logo.svg?v=4" alt=""><b>Nothing found</b>Nothing with no torrent matches your search.</div></div></div>
 </section>
-<div class="how dash">
-<div class="step"><div class="num">1</div><b>Delete it in Jellyfin or Plex</b><p>A movie or series is removed from Radarr/Sonarr and Seerr. An episode or season is unmonitored so it isn't downloaded again.</p></div>
-<div class="step"><div class="num">2</div><b>The torrent keeps seeding</b><p>…until none of its files are left in your library and its seeding rule is met. Changed your mind? <b>Undo</b> puts it back while it's still waiting.</p></div>
-<div class="step"><div class="num">3</div><b>Gone everywhere</b><p>The torrent and its download are deleted. <b>Delete now</b> does all of it at once, ignoring the rule.</p></div>
-</div>
-<footer><span id="ver">Shredarr v%VERSION%</span> · <a id="upd-link" href="#" target="_blank" rel="noopener" hidden></a></footer>
+<section class="how dash" id="how" hidden><h2>How Shredarr works</h2><ol>
+<li><b>Delete it in %MEDIA%</b><p>A movie or series is removed from Radarr/Sonarr and Seerr. An episode or season is unmonitored so it isn't downloaded again.</p></li>
+<li><b>The torrent keeps seeding</b><p>It stays until none of its files are left in your library and its seeding rule is met. Changed your mind? <b>Undo</b> puts it back while it's waiting.</p></li>
+<li><b>Gone everywhere</b><p>The torrent and its download are deleted. <b>Delete now</b> does all of it at once, ignoring the rule.</p></li>
+</ol></section>
+<footer><span id="ver">Shredarr v%VERSION%</span><a id="upd-link" href="#" target="_blank" rel="noopener" hidden></a></footer>
 </main>
 
 <!-- ============================================================ bulk action bar -->
