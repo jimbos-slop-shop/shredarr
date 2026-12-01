@@ -60,3 +60,40 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # After a release image is published, open a PR that bumps Shredarr in the ZimaOS app store
+  # (IceWhaleTech/CasaOS-AppStore). Needs the STORE_PR_TOKEN secret: a token that can push to the fork below and
+  # open PRs on the store. Skipped without it, and until Shredarr is merged into the store.
+  store:
+    needs: docker
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      STORE: IceWhaleTech/CasaOS-AppStore
+      FORK: jschaef80/CasaOS-AppStore
+      GH_TOKEN: ${{ secrets.STORE_PR_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Open the store PR
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "STORE_PR_TOKEN is not set; skipping."; exit 0; fi
+          VERSION="${GITHUB_REF_NAME#v}"
+          git clone --quiet "https://x-access-token:$GH_TOKEN@github.com/$FORK.git" store
+          cd store
+          git remote add upstream "https://github.com/$STORE.git"
+          git fetch --quiet upstream main
+          if ! git cat-file -e upstream/main:Apps/Shredarr/docker-compose.yml 2>/dev/null; then
+            echo "Shredarr is not in the store yet; skipping."; exit 0
+          fi
+          git checkout --quiet -B "shredarr-$VERSION" upstream/main
+          python3 ../.github/scripts/update_store_entry.py Apps/Shredarr/docker-compose.yml "$VERSION" \
+            "$(date -u +%F)" ../CHANGELOG.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -am "Update Shredarr to $VERSION"
+          git push --quiet --force origin "shredarr-$VERSION"
+          gh pr create --repo "$STORE" --base main --head "${FORK%%/*}:shredarr-$VERSION" \
+            --title "Update Shredarr to $VERSION" \
+            --body "Update: bumps Shredarr to $VERSION (image tag, version, update_at, release notes). Release: https://github.com/${{ github.repository }}/releases/tag/$GITHUB_REF_NAME"
